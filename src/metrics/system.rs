@@ -1,13 +1,12 @@
 //! CPU, memory, volumes and active network adapters, read with sysinfo.
 
 use std::collections::HashMap;
-use std::fmt::Display;
 use std::net::IpAddr;
 use std::time::Instant;
 
 use sysinfo::{Disks, InterfaceOperationalState, MacAddr, Networks, System};
 
-use super::{Adapter, Cpu, Memory, Snapshot, Volume};
+use super::{Adapter, Cpu, Memory, Snapshot, Volume, or_log};
 
 /// Keeps the sources open, because loads and rates are differences between two samples.
 pub struct SystemCollector {
@@ -19,6 +18,7 @@ pub struct SystemCollector {
     disk_rates: Rates,
     network_rates: Rates,
     last_sample: Instant,
+    has_sampled: bool,
 }
 
 impl SystemCollector {
@@ -27,13 +27,18 @@ impl SystemCollector {
         Self {
             host: System::host_name().unwrap_or_else(|_| "This PC".to_string()),
             physical_cores: System::physical_core_count().ok(),
-            system: available("CPU and memory", System::new()),
-            disks: available("disks", Disks::new()),
-            networks: available("network", Networks::new()),
+            system: or_log("CPU and memory", System::new()),
+            disks: or_log("disks", Disks::new()),
+            networks: or_log("network", Networks::new()),
             disk_rates: Rates::default(),
             network_rates: Rates::default(),
             last_sample: Instant::now(),
+            has_sampled: false,
         }
+    }
+
+    pub fn has_sampled(&self) -> bool {
+        self.has_sampled
     }
 
     /// Reads everything. Loads and rates of the first sample are 0: they need a previous one.
@@ -41,6 +46,7 @@ impl SystemCollector {
         // Samples can be late, so the rates use the time that really passed
         let seconds = self.last_sample.elapsed().as_secs_f64();
         self.last_sample = Instant::now();
+        self.has_sampled = true;
 
         Snapshot {
             host: self.host.clone(),
@@ -48,6 +54,8 @@ impl SystemCollector {
             adapters: self.adapters(seconds),
             cpu: self.cpu(),
             memory: self.memory(),
+            memory_modules: None,
+            gpus: Vec::new(),
         }
     }
 
@@ -97,6 +105,7 @@ impl SystemCollector {
                 available: disk.available_space(),
                 read_per_s: 0.0,
                 write_per_s: 0.0,
+                disk: None,
             })
             .collect();
         // Not the differences from sysinfo: for a disk that was just plugged in, they contain
@@ -154,6 +163,8 @@ impl SystemCollector {
                     down_per_s,
                     up_per_s,
                     name,
+                    kind: None,
+                    description: None,
                 }
             })
             .collect();
@@ -195,13 +206,6 @@ impl Rates {
         self.previous = totals;
         rates
     }
-}
-
-/// Logs a source that cannot be opened, so the others still work.
-fn available<T>(name: &str, source: Result<T, impl Display>) -> Option<T> {
-    source
-        .inspect_err(|error| eprintln!("No values for {name}: {error}"))
-        .ok()
 }
 
 /// 0 to 100 percent as 0.0 to 1.0.
