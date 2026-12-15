@@ -38,10 +38,14 @@ dioxus `=0.7.10` (`desktop`), sysinfo 0.40.5 (`system`, `disk`, `network`, no de
 
 ## Dioxus window
 
-`.planning/probes/window.rs` **compiles** with every call the widget needs (frameless, skip taskbar, shadow, drag, tray menu, hide, always on top). It was **not run**, so the behaviour is still to be confirmed at the checkpoints.
+`.planning/probes/window.rs` **compiles** with every call the widget needs (frameless, skip taskbar, shadow, drag, tray menu, hide, always on top). Plan 01-01 confirmed the frameless window, dragging and the missing taskbar button. Tray, hiding and the always-on-top switch have **not been run** yet.
 
 - `Config::new()` turns always-on-top on in debug builds, but `with_window` replaces that. Always pass a `WindowBuilder`.
 - Debug builds restore size and position from a temp file unless both are set explicitly. Always set both.
 - Closing with `WindowCloseBehaviour::WindowHides` only hides. To quit: `set_close_behavior(WindowCloses)`, then `close()`.
 - A left click on the tray icon already shows and focuses the window.
 - Dioxus stores WebView2 data in `%LOCALAPPDATA%\<exe name>`.
+- The shadow adds an invisible frame: with position 40,36 the outer window is 436x969, but the client area starts at 48,37. Allow for it in the 12 px margin and the saved position (03-01).
+- `WS_CAPTION` and `WS_EX_APPWINDOW` are always set by tao, so they say nothing about the look. tao removes the taskbar button with `ITaskbarList::DeleteTab`. Check in 03-02 whether it comes back after hiding and showing.
+- The widget probably appears in Alt+Tab because of `WS_EX_APPWINDOW` (not checked).
+- A running widget locks its exe: close it before `cargo build`.

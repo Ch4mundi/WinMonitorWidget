@@ -1,0 +1,167 @@
+/* The look of the widget, taken from the HeaterShaker dashboard.
+   Compiled into the program (include_str! in ui.rs). */
+
+:root {
+  --bg: #0d1117;
+  --surface: #151b24;
+  --surface-2: #1c2430;
+  --line: #273140;
+  --text: #e6ebf2;
+  --muted: #8794a7;
+  --accent: #5b9dff;
+  --heat: #ff8a3d;
+  --heat-2: #ff4d6d;
+  --shake: #2fd3c2;
+  --shake-2: #5b9dff;
+  --gpu: #a78bfa;
+  --gpu-2: #5b9dff;
+  --ok: #3ecf8e;
+  --error: #ff6b6b;
+  --radius: 16px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+/* The header repeats the fixed page background, so cards scroll out of sight below it */
+body, .topbar {
+  background:
+    radial-gradient(500px 400px at 12% -10%, rgba(255, 138, 61, 0.10), transparent 60%),
+    radial-gradient(500px 400px at 92% -10%, rgba(47, 211, 194, 0.10), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+h1, h2, p { margin: 0; }
+h1 { font-size: 16px; font-weight: 650; letter-spacing: 0.2px; line-height: 1.2; }
+h2 { font-size: 12.5px; font-weight: 600; letter-spacing: 0.9px; text-transform: uppercase; color: var(--muted); }
+strong { font-weight: 600; }
+.muted { color: var(--muted); font-size: 12.5px; }
+
+.app { padding: 0 12px 12px; }
+
+/* ---------------------------------------------------------------- top bar */
+
+/* Always in sight: without a title bar, nothing else moves or closes the window */
+.topbar {
+  position: sticky; top: 0; z-index: 1; margin: 0 -12px; padding: 10px 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand-mark {
+  width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+  background: linear-gradient(135deg, var(--heat), var(--heat-2));
+  box-shadow: 0 4px 14px rgba(255, 110, 70, 0.35);
+}
+.brand-mark svg { width: 22px; height: 22px; }
+.brand-mark path { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+button {
+  font: inherit; font-weight: 600; color: var(--text); cursor: pointer;
+  padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2);
+  transition: background 0.15s, border-color 0.15s, transform 0.05s;
+}
+button:hover { background: #243042; border-color: #36455a; }
+button:active { transform: translateY(1px); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.ghost { background: transparent; color: var(--muted); }
+button.ghost:hover { background: var(--surface-2); color: var(--text); }
+button.icon { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; }
+button.icon svg { width: 16px; height: 16px; }
+button.icon path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+/* ------------------------------------------------------------------ cards */
+
+.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.card {
+  background: linear-gradient(180deg, var(--surface), #121821);
+  border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+}
+.card-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 0; }
+.card-body { padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 4px; }
+.card-body.split { flex-direction: row; align-items: center; gap: 14px; }
+
+/* The gauge, bars and charts of a card use its two colors; a second chart line has --c2 */
+.cpu { --c: var(--heat); --c2: var(--heat-2); }
+.ram { --c: var(--shake); --c2: var(--shake-2); }
+.gpu { --c: var(--gpu); --c2: var(--gpu-2); }
+.disk { --c: var(--accent); --c2: var(--shake); }
+.net { --c: var(--ok); --c2: var(--accent); }
+
+.badge { padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); }
+.badge.ok { color: var(--ok); border-color: rgba(62, 207, 142, 0.4); background: rgba(62, 207, 142, 0.10); }
+
+.details { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+/* Long hardware names end in "…" instead of growing the card */
+.details > strong, .card-body p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+
+/* The rates are also the legend of a chart with two lines */
+.rates { display: flex; gap: 20px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rate { flex: 1; }
+.rate strong { color: var(--text); }
+.rate::before {
+  content: ""; display: inline-block; width: 10px; height: 3px; border-radius: 2px;
+  margin-right: 7px; vertical-align: middle; background: var(--c);
+}
+.rate.second::before { background: var(--c2); }
+
+/* ------------------------------------------------------------------ gauge */
+
+.gauge { width: 112px; flex: none; overflow: visible; }
+.gauge circle { fill: none; stroke-width: 13; stroke-linecap: round; }
+.gauge-track { stroke: var(--surface-2); }
+.gauge-fill {
+  stroke: var(--c); transition: stroke-dasharray 0.4s ease-out;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c) 55%, transparent));
+}
+.gauge-value { fill: var(--text); font-size: 48px; font-weight: 650; text-anchor: middle; font-variant-numeric: tabular-nums; }
+.gauge-unit { fill: var(--muted); font-size: 21px; text-anchor: middle; }
+
+/* ------------------------------------------------------------------ chart */
+
+.chart { position: relative; height: 36px; border-top: 1px solid var(--line); background: rgba(0, 0, 0, 0.14); }
+.chart svg { width: 100%; height: 100%; display: block; }
+.chart-line { fill: none; stroke: var(--c); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.chart-line.second { stroke: var(--c2); }
+.chart-area { fill: var(--c); opacity: 0.12; }
+/* The dark halo keeps the label readable where a line crosses it */
+.chart-label { position: absolute; left: 12px; top: 2px; font-size: 10.5px; color: var(--muted); text-shadow: 0 0 2px var(--bg), 0 0 3px var(--bg), 0 0 5px var(--bg); }
+
+/* ------------------------------------------------------------------ meter */
+
+.progress { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.progress-text { display: flex; justify-content: space-between; gap: 12px; white-space: nowrap; }
+.progress-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.progress-track { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.progress-bar { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--c), var(--c2)); transition: width 0.3s linear; }
+
+/* --------------------------------------------------------------- CPU bars */
+
+/* More rows get lower bars, so that 64 CPUs do not need four times the height */
+.cores { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 24px)); gap: 3px; margin-top: 2px; }
+.core { text-align: center; font-size: 9.5px; line-height: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.core-track {
+  height: max(18px, calc(42px / var(--rows))); border-radius: 3px; background: var(--surface-2); overflow: hidden;
+  display: flex; align-items: flex-end;
+}
+.core-bar { width: 100%; border-radius: 3px; background: var(--c); transition: height 0.3s linear; }
+.core-bar.high { background: var(--error); }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

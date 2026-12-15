@@ -1,3 +1,38 @@
+//! MonitorWidget: a frameless desktop widget that shows what the PC is doing.
+//!
+//! `ui.rs` holds the cards, `widgets.rs` the gauges and charts they are made of,
+//! `assets/style.css` the look.
+
+// A release build is a pure GUI program: no console window. Debug builds keep it for output.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod ui;
+mod widgets;
+
+use dioxus::desktop::{
+    Config, LogicalPosition, LogicalSize, WindowBuilder,
+    tao::platform::windows::WindowBuilderExtWindows,
+};
+
 fn main() {
-    println!("Hello, world!");
+    // Debug builds of Dioxus restore the last size and position unless both are set here, and
+    // keep the window on top unless they get a WindowBuilder
+    let window = WindowBuilder::new()
+        .with_title("MonitorWidget")
+        .with_inner_size(LogicalSize::new(420.0, 960.0))
+        .with_position(LogicalPosition::new(40.0, 36.0))
+        .with_decorations(false)
+        .with_undecorated_shadow(true)
+        .with_resizable(false)
+        .with_skip_taskbar(true);
+    dioxus::LaunchBuilder::desktop()
+        .with_cfg(
+            Config::new()
+                .with_window(window)
+                .with_menu(None)
+                // The page background, so the window is not white while it loads
+                .with_background_color((13, 17, 23, 255))
+                .with_disable_context_menu(true),
+        )
+        .launch(ui::App);
 }
