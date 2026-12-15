@@ -26,6 +26,7 @@ Cost per sample (debug build): CPU, RAM and disk under 1 ms each, network about 
 - **GPU adapters**: skip those with `DXGI_ADAPTER_FLAG_SOFTWARE` (flags 2, "Microsoft Basic Render Driver"). Match DXGI to PDH by LUID.
 - **PDH** needs two collections before it has rates. Use `PdhAddEnglishCounterW`: Windows is German here, and localized names would break.
 - **sysinfo 0.40 API**: constructors return `Result`. Iterate with `for disk in &disks` (there is no `list()`). Interface names are `OsString`.
+- **Disk differences** from sysinfo (`read_bytes`, `written_bytes`) contain the whole total for a disk that has just appeared. Use the totals; `Rates` in `src/metrics/system.rs` does.
 - **CPU frequency** from sysinfo is the constant base clock (1296 MHz). Label it "base clock", never "current".
 - **WMI values**: `DriveLetter` is `"\0"` for partitions without one; `PartNumber` has trailing spaces; link speeds are NULL when disconnected.
 - **`WMIConnection`** belongs to the thread that created it. Create it on the sampler thread.

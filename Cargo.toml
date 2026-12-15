@@ -6,3 +6,5 @@ edition = "2024"
 [dependencies]
 # Pinned exactly: 0.8 is still alpha and changes the API
 dioxus = { version = "=0.7.10", features = ["desktop"] }
+# Without the gpu feature: its values are wrong for this purpose (see .planning/FINDINGS.md)
+sysinfo = { version = "0.40.5", default-features = false, features = ["system", "disk", "network"] }

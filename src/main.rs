@@ -2,10 +2,19 @@
 //!
 //! `ui.rs` holds the cards, `widgets.rs` the gauges and charts they are made of,
 //! `assets/style.css` the look.
+//! `metrics` collects the values, `format.rs` turns them into text.
+//!
+//! ```text
+//! cargo run              # the widget
+//! cargo run -- --dump    # print all values once, without a window
+//! ```
 
 // A release build is a pure GUI program: no console window. Debug builds keep it for output.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod dump;
+mod format;
+mod metrics;
 mod ui;
 mod widgets;
 
@@ -15,6 +24,17 @@ use dioxus::desktop::{
 };
 
 fn main() {
+    match std::env::args().nth(1).as_deref() {
+        None => open_window(),
+        Some("--dump") => dump::run(),
+        Some(other) => {
+            eprintln!("Unknown option {other}\n\nUsage: MonitorWidget [--dump]");
+            std::process::exit(2);
+        }
+    }
+}
+
+fn open_window() {
     // Debug builds of Dioxus restore the last size and position unless both are set here, and
     // keep the window on top unless they get a WindowBuilder
     let window = WindowBuilder::new()

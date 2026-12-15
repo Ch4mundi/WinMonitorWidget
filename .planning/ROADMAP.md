@@ -19,7 +19,7 @@ Phase 1 builds the two halves separately: a frameless window in the HeaterShaker
 
 Plans:
 - [x] 01-01: Frameless window, stylesheet, gauge/sparkline/meter components (ends with a visual check)
-- [ ] 01-02: Collector core with sysinfo: CPU, RAM, volumes, network rates, `--dump`
+- [x] 01-02: Collector core with sysinfo: CPU, RAM, volumes, network rates, `--dump`
 - [ ] 01-03: Windows sources: GPU counters (PDH/DXGI), RAM modules, disk models, adapters (WMI)
 
 ### Phase 2: Live cards
@@ -46,6 +46,6 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation | 1/3 | In progress | - |
+| 1. Foundation | 2/3 | In progress | - |
 | 2. Live cards | 0/3 | Not started | - |
 | 3. Widget behaviour | 0/3 | Not started | - |
