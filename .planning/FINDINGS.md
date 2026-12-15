@@ -1,0 +1,47 @@
+# Findings
+
+Measured on this PC on 2026-12-15 with throwaway programs, without admin rights. Their sources are in `.planning/probes/`. They are reference code, not part of the build.
+
+## Data sources
+
+| Value | Source | Result |
+|---|---|---|
+| CPU load, total and per logical CPU | sysinfo 0.40.5 | Works, 12 CPUs |
+| RAM and page file use | sysinfo | Works |
+| Volume size, free space, read/write bytes | sysinfo `Disks` | Works; rates match the Windows counters within about 0.1 % |
+| Network bytes, IP, MAC, link speed | sysinfo `Networks` | Works, but only lists **active** adapters |
+| All physical adapters incl. unplugged | WMI `ROOT\StandardCimv2`, `MSFT_NetAdapter WHERE HardwareInterface = TRUE` | Works; excludes Bluetooth. `Name` equals the sysinfo interface name |
+| RAM modules | WMI `ROOT\CIMV2`, `Win32_PhysicalMemory`, `Win32_PhysicalMemoryArray` | Works |
+| Disk model, type, bus, health | WMI `ROOT\Microsoft\Windows\Storage`, `MSFT_PhysicalDisk` | Works |
+| Drive letter to disk | same namespace, `MSFT_Partition` (`DiskNumber` = `MSFT_PhysicalDisk.DeviceId`) | Works |
+| GPU name, memory limits | DXGI `GetDesc1` | Works |
+| GPU load, memory in use | PDH counters | Works, about 1.2 ms per sample |
+
+Cost per sample (debug build): CPU, RAM and disk under 1 ms each, network about 10 ms. First WMI queries take 100 to 220 ms each, so never run them on the UI thread.
+
+## Traps
+
+- **Do not use sysinfo's `gpu` feature.** Its `used_memory` is the memory of the calling process only (0 bytes here, while 915 MB were in use), and it leaves out shared memory, which is all that an integrated GPU uses. Its load adds up all engines, so it can exceed 100 %.
+- **GPU load** is, like in Task Manager, the busiest engine: add up the processes per engine (`luid_..._eng_N`), then take the maximum. Instance names look like `pid_1234_luid_0x00000000_0x0000D540_phys_0_eng_0_engtype_3D`.
+- **GPU adapters**: skip those with `DXGI_ADAPTER_FLAG_SOFTWARE` (flags 2, "Microsoft Basic Render Driver"). Match DXGI to PDH by LUID.
+- **PDH** needs two collections before it has rates. Use `PdhAddEnglishCounterW`: Windows is German here, and localized names would break.
+- **sysinfo 0.40 API**: constructors return `Result`. Iterate with `for disk in &disks` (there is no `list()`). Interface names are `OsString`.
+- **CPU frequency** from sysinfo is the constant base clock (1296 MHz). Label it "base clock", never "current".
+- **WMI values**: `DriveLetter` is `"\0"` for partitions without one; `PartNumber` has trailing spaces; link speeds are NULL when disconnected.
+- **`WMIConnection`** belongs to the thread that created it. Create it on the sampler thread.
+
+Codes: `SMBIOSMemoryType` 24 DDR3, 26 DDR4, 34 DDR5, 30 LPDDR4, 35 LPDDR5. `MediaType` 3 HDD, 4 SSD. `BusType` 7 USB, 11 SATA, 17 NVMe. `HealthStatus` 0 healthy, 1 warning, 2 unhealthy. `NdisPhysicalMedium` 0 and 14 Ethernet, 1 and 9 WLAN. `MediaConnectState` 1 connected, 2 disconnected.
+
+## Versions
+
+dioxus `=0.7.10` (`desktop`), sysinfo 0.40.5 (`system`, `disk`, `network`, no default features), wmi 0.18.4 (no default features), windows 0.62.2 (the version sysinfo and wmi already use; Dioxus brings its own 0.61.3).
+
+## Dioxus window
+
+`.planning/probes/window.rs` **compiles** with every call the widget needs (frameless, skip taskbar, shadow, drag, tray menu, hide, always on top). It was **not run**, so the behaviour is still to be confirmed at the checkpoints.
+
+- `Config::new()` turns always-on-top on in debug builds, but `with_window` replaces that. Always pass a `WindowBuilder`.
+- Debug builds restore size and position from a temp file unless both are set explicitly. Always set both.
+- Closing with `WindowCloseBehaviour::WindowHides` only hides. To quit: `set_close_behavior(WindowCloses)`, then `close()`.
+- A left click on the tray icon already shows and focuses the window.
+- Dioxus stores WebView2 data in `%LOCALAPPDATA%\<exe name>`.
