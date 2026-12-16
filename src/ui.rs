@@ -1,16 +1,22 @@
 //! The window content: the header and one card per kind of hardware.
 //!
-//! The CPU card is live; the other cards still show fixed example values.
+//! The disk and network cards still show fixed example values.
+
+use std::collections::BTreeMap;
 
 use dioxus::desktop::use_window;
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 
-use crate::format::{clock, hardware_name, percent};
+use crate::format::{bytes, bytes_of, clock, hardware_name, percent};
+use crate::metrics::{MemoryModule, MemoryModules};
 use crate::state::{Monitor, Samples};
 use crate::widgets::{CoreBars, Gauge, HISTORY_LENGTH, History, Meter, Sparkline};
 
 const CSS: &str = include_str!("../assets/style.css");
+
+/// Integrated GPUs reserve less than this (128 MB on Intel) as memory of their own.
+const DEDICATED_GPU_MEMORY: u64 = 512 * 1024 * 1024;
 
 /// The root component.
 #[component]
@@ -27,7 +33,7 @@ pub fn App() -> Element {
             main { class: "grid",
                 CpuCard {}
                 MemoryCard {}
-                GpuCard {}
+                GpuCards {}
                 DiskCard {}
                 NetworkCard {}
             }
@@ -120,42 +126,99 @@ fn CpuCard() -> Element {
 
 #[component]
 fn MemoryCard() -> Element {
+    let monitor = use_context::<Monitor>();
+    let snapshot = monitor.snapshot.read();
+    let Some((snapshot, memory)) = snapshot
+        .as_ref()
+        .and_then(|s| Some((s, s.memory.as_ref()?)))
+    else {
+        return rsx! {};
+    };
+    let used = memory.used as f64 / memory.total as f64;
+    // Missing until the second sample, or if Windows does not know them
+    let modules = snapshot
+        .memory_modules
+        .as_ref()
+        .filter(|memory| !memory.modules.is_empty());
+
     rsx! {
         section { class: "card ram",
             div { class: "card-head",
                 h2 { "Memory" }
-                span { class: "badge", "DDR4-3200" }
-            }
-            div { class: "card-body split",
-                Gauge { fraction: 11.3 / 31.7, value: "36", unit: "%" }
-                div { class: "details",
-                    strong { "11.3 of 31.7 GB used" }
-                    p { class: "muted", "20.4 GB available" }
-                    p { class: "muted", "2 × 16 GB · 2 of 2 slots" }
-                    Meter { fraction: 0.4 / 4.8, label: "Page file", detail: "0.4 of 4.8 GB" }
+                if let Some(kind) = modules.and_then(memory_kind) {
+                    span { class: "badge", "{kind}" }
                 }
             }
-            Sparkline { series: vec![example_history(0.36, 0.04)], high: 1.0 }
+            div { class: "card-body split",
+                Gauge { fraction: used, value: percent(used), unit: "%" }
+                div { class: "details",
+                    strong { "{bytes_of(memory.used, memory.total)} used" }
+                    p { class: "muted", "{bytes(memory.available)} available" }
+                    if let Some(modules) = modules {
+                        p { class: "muted", title: module_names(modules), {module_sizes(modules)} }
+                    }
+                    // Windows can run without one
+                    if memory.swap_total > 0 {
+                        Meter {
+                            fraction: memory.swap_used as f64 / memory.swap_total as f64,
+                            label: "Page file",
+                            detail: bytes_of(memory.swap_used, memory.swap_total),
+                        }
+                    }
+                }
+            }
+            Sparkline { series: vec![monitor.ram.cloned()], high: 1.0 }
         }
     }
 }
 
+/// One card per GPU. Only the first has a chart: a laptop with two would need too much height.
 #[component]
-fn GpuCard() -> Element {
+fn GpuCards() -> Element {
+    let monitor = use_context::<Monitor>();
+    let snapshot = monitor.snapshot.read();
+    let gpus = snapshot.iter().flat_map(|snapshot| &snapshot.gpus);
+
     rsx! {
-        section { class: "card gpu",
-            div { class: "card-head",
-                h2 { "GPU" }
-                span { class: "badge", "Integrated" }
-            }
-            div { class: "card-body split",
-                Gauge { fraction: 0.14, value: "14", unit: "%" }
-                div { class: "details",
-                    strong { "Intel UHD Graphics 730" }
-                    Meter { fraction: 0.9 / 15.8, label: "Shared memory", detail: "0.9 of 15.8 GB" }
+        for (index, gpu) in gpus.enumerate() {
+            section { key: "{index}", class: "card gpu",
+                div { class: "card-head",
+                    h2 { "GPU" }
+                    span { class: "badge",
+                        if gpu.dedicated_total < DEDICATED_GPU_MEMORY {
+                            "Integrated"
+                        } else {
+                            {bytes(gpu.dedicated_total)}
+                        }
+                    }
+                }
+                div { class: "card-body split",
+                    Gauge {
+                        fraction: gpu.load.unwrap_or(0.0),
+                        value: gpu.load.map_or("–".to_string(), percent),
+                        unit: "%",
+                    }
+                    div { class: "details",
+                        strong { {hardware_name(&gpu.name)} }
+                        // An integrated GPU hardly uses its own, so the bar would always be empty
+                        if gpu.dedicated_total >= DEDICATED_GPU_MEMORY {
+                            Meter {
+                                fraction: gpu.dedicated_used as f64 / gpu.dedicated_total as f64,
+                                label: "Dedicated memory",
+                                detail: bytes_of(gpu.dedicated_used, gpu.dedicated_total),
+                            }
+                        }
+                        Meter {
+                            fraction: gpu.shared_used as f64 / gpu.shared_total as f64,
+                            label: "Shared memory",
+                            detail: bytes_of(gpu.shared_used, gpu.shared_total),
+                        }
+                    }
+                }
+                if index == 0 {
+                    Sparkline { series: vec![monitor.gpu.cloned()], high: 1.0 }
                 }
             }
-            Sparkline { series: vec![example_history(0.15, 0.14)], high: 1.0 }
         }
     }
 }
@@ -217,6 +280,56 @@ fn NetworkCard() -> Element {
     }
 }
 
+/// "DDR4-3200". Modules of different speed all run at that of the slowest.
+fn memory_kind(memory: &MemoryModules) -> Option<String> {
+    let kind = memory.modules.first()?.kind?;
+    let speed = memory
+        .modules
+        .iter()
+        .filter_map(|module| module.speed)
+        .min();
+    Some(speed.map_or(kind.to_string(), |speed| format!("{kind}-{speed}")))
+}
+
+/// "2 × 16 GB · 2 of 2 slots", or "1 × 16 GB + 1 × 8 GB · 2 of 4 slots".
+fn module_sizes(memory: &MemoryModules) -> String {
+    let mut counts = BTreeMap::new();
+    for module in &memory.modules {
+        *counts.entry(module.capacity).or_insert(0) += 1;
+    }
+    // The largest first
+    let sizes: Vec<String> = counts
+        .iter()
+        .rev()
+        .map(|(capacity, count)| format!("{count} × {}", module_size(*capacity)))
+        .collect();
+    let sizes = sizes.join(" + ");
+    match memory.slots {
+        0 => sizes,
+        slots => format!("{sizes} · {} of {slots} slots", memory.modules.len()),
+    }
+}
+
+/// One line per module for the tooltip: "16 GB Samsung M471A2G43AB2-CWE".
+fn module_names(memory: &MemoryModules) -> String {
+    let name = |module: &MemoryModule| {
+        let size = module_size(module.capacity);
+        let name = format!("{size} {} {}", module.manufacturer, module.part_number);
+        name.trim_end().to_string()
+    };
+    memory
+        .modules
+        .iter()
+        .map(name)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// "16 GB": modules have whole sizes, so without the decimal of `bytes`.
+fn module_size(capacity: u64) -> String {
+    bytes(capacity).replace(".0 ", " ")
+}
+
 /// Two minutes of invented samples: a wave around `center`.
 fn example_history(center: f64, swing: f64) -> History {
     (0..HISTORY_LENGTH)
@@ -226,4 +339,73 @@ fn example_history(center: f64, swing: f64) -> History {
             (center + swing * wave).max(0.0)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GB: u64 = 1024 * 1024 * 1024;
+
+    fn module(capacity: u64, speed: Option<u32>) -> MemoryModule {
+        MemoryModule {
+            capacity,
+            kind: Some("DDR4"),
+            speed,
+            manufacturer: "Samsung".to_string(),
+            part_number: "M471A2G43AB2-CWE".to_string(),
+        }
+    }
+
+    #[test]
+    fn equal_modules_are_counted() {
+        let memory = MemoryModules {
+            modules: vec![module(16 * GB, Some(3200)), module(16 * GB, Some(3200))],
+            slots: 2,
+        };
+        assert_eq!(module_sizes(&memory), "2 × 16 GB · 2 of 2 slots");
+        assert_eq!(memory_kind(&memory).as_deref(), Some("DDR4-3200"));
+        assert_eq!(
+            module_names(&memory),
+            "16 GB Samsung M471A2G43AB2-CWE\n16 GB Samsung M471A2G43AB2-CWE"
+        );
+    }
+
+    #[test]
+    fn different_modules_are_listed() {
+        let memory = MemoryModules {
+            modules: vec![
+                module(8 * GB, Some(2666)),
+                module(16 * GB, Some(3200)),
+                module(8 * GB, Some(2666)),
+            ],
+            slots: 4,
+        };
+        let sizes = "1 × 16 GB + 2 × 8 GB · 3 of 4 slots";
+        assert_eq!(module_sizes(&memory), sizes);
+        assert_eq!(memory_kind(&memory).as_deref(), Some("DDR4-2666"));
+    }
+
+    #[test]
+    fn unknown_details_are_left_out() {
+        let unknown = MemoryModule {
+            kind: None,
+            manufacturer: String::new(),
+            part_number: String::new(),
+            ..module(16 * GB, None)
+        };
+        let memory = MemoryModules {
+            modules: vec![unknown],
+            slots: 0,
+        };
+        assert_eq!(module_sizes(&memory), "1 × 16 GB");
+        assert_eq!(module_names(&memory), "16 GB");
+        assert_eq!(memory_kind(&memory), None);
+
+        let without_speed = MemoryModules {
+            modules: vec![module(16 * GB, None)],
+            slots: 1,
+        };
+        assert_eq!(memory_kind(&without_speed).as_deref(), Some("DDR4"));
+    }
 }

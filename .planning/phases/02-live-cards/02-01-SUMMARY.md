@@ -20,7 +20,7 @@
 ## Decisions Made
 - The sampler starts before the window, so the first values are there when the page has loaded
 - If the sampler thread crashes, the cards lose their values instead of showing old ones as current
-- The CPU load is the plain busy time, as sysinfo delivers it (see "Not verified")
+- The CPU load is the plain busy time, as sysinfo delivers it and Task Manager shows it here
 
 ## Deviations from Plan
 
@@ -49,9 +49,9 @@
 - One CPU kept busy (CPU 4): bar 4 full, gauge 15 %, Windows counter `% Processor Time` 16 %
 - Six CPUs kept busy (0, 2, 4, 6, 8, 10): these six bars full, gauge 62 %, counter 58 % (read a moment earlier)
 - Closing the window ends the process and the sampler thread within 0.2 s (2 of 2)
+- CPU load compared with the Performance page of Task Manager by the user: it matches. Task Manager runs with admin rights, so a script cannot read it. Windows has two figures: busy time (`% Processor Time`, what the widget shows) and `% Processor Utility`, which includes the turbo clock. With this CPU's low base clock they differ a lot: 16 % and 34 % with one busy CPU, 58 % and 149 % with six. Older Windows versions show the second one in Task Manager.
 
 ## Not verified
-- **The comparison with Task Manager.** It runs with admin rights, so a script cannot read it. Windows has two figures: busy time (`% Processor Time`, what the widget shows) and `% Processor Utility`, which includes the turbo clock. With this CPU's low base clock they differ a lot: 16 % and 34 % with one busy CPU, 58 % and 149 % with six. Which one the Performance page shows depends on the Windows version. To be checked by hand in 02-03.
 - The tooltips of the bars were not looked at
 
 ## Issues Encountered

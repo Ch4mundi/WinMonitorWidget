@@ -28,7 +28,7 @@ Cost per sample (debug build): CPU, RAM and disk under 1 ms each, network about 
 - **sysinfo 0.40 API**: constructors return `Result`. Iterate with `for disk in &disks` (there is no `list()`). Interface names are `OsString`.
 - **Disk differences** from sysinfo (`read_bytes`, `written_bytes`) contain the whole total for a disk that has just appeared. Use the totals; `Rates` in `src/metrics/system.rs` does.
 - **The first CPU load** from sysinfo is 100 %, because it has no previous sample. `Snapshot::complete` is false then.
-- **CPU load** from sysinfo is the busy time (`% Processor Time`). `% Processor Utility` includes the turbo clock and is two to three times as high on this PC.
+- **CPU load** from sysinfo is the busy time (`% Processor Time`). `% Processor Utility` includes the turbo clock and is two to three times as high on this PC. Task Manager on this Windows shows the busy time, as the user checked.
 - **CSS transitions** cost up to ten times more CPU than everything else together (numbers in `02-01-SUMMARY.md`). The user chose to let values jump: do not add transitions to anything that changes every second.
 - **CPU frequency** from sysinfo is the constant base clock (1296 MHz). Label it "base clock", never "current".
 - **WMI values**: `DriveLetter` is `"\0"` for partitions without one; `PartNumber` has trailing spaces; link speeds are NULL when disconnected.

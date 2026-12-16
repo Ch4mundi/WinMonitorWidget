@@ -88,7 +88,8 @@ button.icon path { fill: none; stroke: currentColor; stroke-width: 2; stroke-lin
   border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
 }
-.card-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 0; }
+/* High enough for a badge, so the card does not grow when one appears later */
+.card-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 0; min-height: 31px; }
 .card-body { padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 4px; }
 .card-body.split { flex-direction: row; align-items: center; gap: 14px; }
 
