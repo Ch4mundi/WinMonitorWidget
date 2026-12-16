@@ -92,6 +92,9 @@ button.icon path { fill: none; stroke: currentColor; stroke-width: 2; stroke-lin
 .card-body { padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 4px; }
 .card-body.split { flex-direction: row; align-items: center; gap: 14px; }
 
+/* Values jump without a transition: gliding for a moment every second needs about ten times
+   the CPU time of everything else in this program */
+
 /* The gauge, bars and charts of a card use its two colors; a second chart line has --c2 */
 .cpu { --c: var(--heat); --c2: var(--heat-2); }
 .ram { --c: var(--shake); --c2: var(--shake-2); }
@@ -123,7 +126,7 @@ button.icon path { fill: none; stroke: currentColor; stroke-width: 2; stroke-lin
 .gauge circle { fill: none; stroke-width: 13; stroke-linecap: round; }
 .gauge-track { stroke: var(--surface-2); }
 .gauge-fill {
-  stroke: var(--c); transition: stroke-dasharray 0.4s ease-out;
+  stroke: var(--c);
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c) 55%, transparent));
 }
 .gauge-value { fill: var(--text); font-size: 48px; font-weight: 650; text-anchor: middle; font-variant-numeric: tabular-nums; }
@@ -145,7 +148,7 @@ button.icon path { fill: none; stroke: currentColor; stroke-width: 2; stroke-lin
 .progress-text { display: flex; justify-content: space-between; gap: 12px; white-space: nowrap; }
 .progress-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 .progress-track { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
-.progress-bar { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--c), var(--c2)); transition: width 0.3s linear; }
+.progress-bar { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--c), var(--c2)); }
 
 /* --------------------------------------------------------------- CPU bars */
 
@@ -156,7 +159,7 @@ button.icon path { fill: none; stroke: currentColor; stroke-width: 2; stroke-lin
   height: max(18px, calc(42px / var(--rows))); border-radius: 3px; background: var(--surface-2); overflow: hidden;
   display: flex; align-items: flex-end;
 }
-.core-bar { width: 100%; border-radius: 3px; background: var(--c); transition: height 0.3s linear; }
+.core-bar { width: 100%; border-radius: 3px; background: var(--c); }
 .core-bar.high { background: var(--error); }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }

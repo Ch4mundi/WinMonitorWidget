@@ -63,7 +63,7 @@ The CSS transitions are expensive. Debug build, CPU card live, process tree incl
 | without the glow of the gauge | 211 ms | 1.8 % |
 | without transitions | 28 and 18 ms | 0.2 % |
 
-The limit in the brief is 2 %, and four more cards will become live. Collecting the data costs only about 10 ms per second. Nothing changed yet, because it affects the look: to be decided by the user, at the latest in 03-03.
+The limit in the brief is 2 %, and four more cards will become live. Collecting the data costs only about 10 ms per second. The user decided that values may jump, so the transitions of gauge, bars and meters were removed after this plan. Measured again afterwards: 10, 32 and 42 ms per second (0.1 to 0.3 %).
 
 ## Next Phase Readiness
 - Ready for `02-02-PLAN.md`
