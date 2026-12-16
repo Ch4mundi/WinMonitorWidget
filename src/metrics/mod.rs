@@ -150,7 +150,8 @@ pub struct PhysicalDisk {
     pub health: Option<Health>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// From good to bad.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Health {
     Healthy,
     Warning,

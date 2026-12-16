@@ -1,6 +1,6 @@
 //! The window content: the header and one card per kind of hardware.
 //!
-//! The disk and network cards still show fixed example values.
+//! What a source cannot deliver is left out of its card, or the whole card is.
 
 use std::collections::BTreeMap;
 
@@ -8,15 +8,23 @@ use dioxus::desktop::use_window;
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 
-use crate::format::{bytes, bytes_of, clock, hardware_name, percent};
-use crate::metrics::{MemoryModule, MemoryModules};
+use crate::format::{bytes, bytes_of, clock, hardware_name, link_speeds, percent, rate};
+use crate::metrics::{Health, MemoryModule, MemoryModules, Volume};
 use crate::state::{Monitor, Samples};
-use crate::widgets::{CoreBars, Gauge, HISTORY_LENGTH, History, Meter, Sparkline};
+use crate::widgets::{CoreBars, Gauge, History, Meter, Sparkline};
+use crate::window::fit_height;
 
 const CSS: &str = include_str!("../assets/style.css");
 
 /// Integrated GPUs reserve less than this (128 MB on Intel) as memory of their own.
 const DEDICATED_GPU_MEMORY: u64 = 512 * 1024 * 1024;
+
+/// Above this use, the bar of a drive turns red.
+const FULL_DRIVE: f64 = 0.9;
+
+/// The least height of the charts in bytes per second, so that idle noise does not fill them.
+const DISK_CHART: f64 = 1024.0 * 1024.0;
+const NETWORK_CHART: f64 = 100.0 * 1024.0;
 
 /// The root component.
 #[component]
@@ -26,9 +34,28 @@ pub fn App() -> Element {
     let samples = use_context::<Samples>();
     use_future(move || monitor.follow(samples.clone()));
 
+    let window = use_window();
+    let mut content_height = use_signal(|| None);
+    // Not only when the content changes: with every sample, because the window may be on
+    // another monitor now, or the taskbar may have changed
+    use_effect(move || {
+        monitor.snapshot.read();
+        if let Some(height) = content_height() {
+            fit_height(&window, height);
+        }
+    });
+
     rsx! {
         style { "{CSS}" }
-        div { class: "app",
+        div {
+            class: "app",
+            onresize: move |event| {
+                // The first sample lacks some rows. Waiting for them saves a visible jump.
+                let complete = monitor.snapshot.peek().as_ref().is_some_and(|s| s.complete);
+                if complete && let Ok(size) = event.get_border_box_size() {
+                    content_height.set(Some(size.height));
+                }
+            },
             Header {}
             main { class: "grid",
                 CpuCard {}
@@ -225,59 +252,153 @@ fn GpuCards() -> Element {
 
 #[component]
 fn DiskCard() -> Element {
+    let monitor = use_context::<Monitor>();
+    let snapshot = monitor.snapshot.read();
+    let Some(snapshot) = snapshot.as_ref().filter(|s| !s.volumes.is_empty()) else {
+        return rsx! {};
+    };
+    let measured = |value| {
+        if snapshot.complete {
+            rate(value)
+        } else {
+            "–".to_string()
+        }
+    };
+    let series = vec![monitor.disk_read.cloned(), monitor.disk_write.cloned()];
+    let high = highest(&series, DISK_CHART);
+
     rsx! {
         section { class: "card disk",
             div { class: "card-head",
                 h2 { "Disk" }
-                span { class: "badge ok", "Healthy" }
-            }
-            div { class: "card-body",
-                Meter { fraction: 246.0 / 475.0, label: "C: System", detail: "246 of 475 GB used" }
-                p { class: "muted", "UMIS RPETJ512MGE2QDQ · NVMe SSD · NTFS" }
-                div { class: "rates",
-                    span { class: "rate", "Read " strong { "12.4 MB/s" } }
-                    span { class: "rate second", "Write " strong { "3.1 MB/s" } }
+                match worst_health(&snapshot.volumes) {
+                    Some((Health::Healthy, _)) => rsx! { span { class: "badge ok", "Healthy" } },
+                    Some((Health::Warning, disk)) => rsx! {
+                        span { class: "badge error", title: "{disk}", "Warning" }
+                    },
+                    Some((Health::Unhealthy, disk)) => rsx! {
+                        span { class: "badge error", title: "{disk}", "Unhealthy" }
+                    },
+                    None => rsx! {},
                 }
             }
-            Sparkline {
-                series: vec![example_history(11.0, 9.0), example_history(3.5, 5.0)],
-                high: 22.0,
+            div { class: "card-body",
+                for volume in &snapshot.volumes {
+                    div { key: "{volume.mount}", class: "entry",
+                        Meter {
+                            fraction: used_part(volume),
+                            label: format!("{} {}", volume.mount, volume.label),
+                            detail: format!("{} used", bytes_of(used_bytes(volume), volume.total)),
+                            high: used_part(volume) > FULL_DRIVE,
+                        }
+                        p { class: "muted", {drive_details(volume)} }
+                        div { class: "rates",
+                            span { class: "rate", "Read " strong { {measured(volume.read_per_s)} } }
+                            span { class: "rate second", "Write " strong { {measured(volume.write_per_s)} } }
+                        }
+                    }
+                }
             }
+            Sparkline { series, high, scale: rate(high) }
         }
     }
 }
 
+/// Only with a complete sample: before that, virtual adapters cannot be told from real ones.
 #[component]
 fn NetworkCard() -> Element {
+    let monitor = use_context::<Monitor>();
+    let snapshot = monitor.snapshot.read();
+    let adapters = match snapshot.as_ref() {
+        Some(snapshot) if snapshot.complete && !snapshot.adapters.is_empty() => &snapshot.adapters,
+        _ => return rsx! {},
+    };
+    let connected = adapters.iter().any(|adapter| adapter.connected);
+    let series = vec![monitor.net_down.cloned(), monitor.net_up.cloned()];
+    let high = highest(&series, NETWORK_CHART);
+
     rsx! {
         section { class: "card net",
             div { class: "card-head",
                 h2 { "Network" }
-                span { class: "badge ok", "Connected" }
+                if connected {
+                    span { class: "badge ok", "Connected" }
+                } else {
+                    span { class: "badge", "Disconnected" }
+                }
             }
             div { class: "card-body",
-                div { class: "row",
-                    strong { "WLAN" }
-                    span { class: "muted", "325 Mbit/s" }
+                for adapter in adapters.iter().filter(|adapter| adapter.connected) {
+                    div { key: "{adapter.name}", class: "entry",
+                        div { class: "row",
+                            strong { "{adapter.name}" }
+                            if let (Some(down), Some(up)) = (adapter.down_bits, adapter.up_bits) {
+                                span { class: "muted", {link_speeds(down, up)} }
+                            }
+                        }
+                        if let Some(description) = &adapter.description {
+                            p { class: "muted", {hardware_name(description)} }
+                        }
+                        p { class: "muted",
+                            if let Some(ip) = adapter.ipv4 {
+                                "{ip} · {adapter.mac}"
+                            } else {
+                                "No IPv4 address · {adapter.mac}"
+                            }
+                        }
+                        div { class: "rates",
+                            span { class: "rate", "Down " strong { {rate(adapter.down_per_s)} } }
+                            span { class: "rate second", "Up " strong { {rate(adapter.up_per_s)} } }
+                        }
+                    }
                 }
-                p { class: "muted", "Intel Wi-Fi 6 AX201" }
-                // Address ranges reserved for documentation
-                p { class: "muted", "192.0.2.17 · 00-00-5E-00-53-17" }
-                div { class: "rates",
-                    span { class: "rate", "Down " strong { "1.8 MB/s" } }
-                    span { class: "rate second", "Up " strong { "140 KB/s" } }
-                }
-                div { class: "row muted",
-                    span { "Ethernet" }
-                    span { "Disconnected" }
+                for adapter in adapters.iter().filter(|adapter| !adapter.connected) {
+                    div {
+                        key: "{adapter.name}",
+                        class: "row muted",
+                        title: adapter.description.as_deref().map(hardware_name),
+                        span { "{adapter.name}" }
+                        span { "Disconnected" }
+                    }
                 }
             }
-            Sparkline {
-                series: vec![example_history(1.6, 1.5), example_history(0.3, 0.4)],
-                high: 3.2,
-            }
+            Sparkline { series, high, scale: rate(high) }
         }
     }
+}
+
+/// The highest value of a chart, but at least `minimum`.
+fn highest(series: &[History], minimum: f64) -> f64 {
+    series.iter().flatten().copied().fold(minimum, f64::max)
+}
+
+fn used_bytes(volume: &Volume) -> u64 {
+    volume.total.saturating_sub(volume.available)
+}
+
+fn used_part(volume: &Volume) -> f64 {
+    used_bytes(volume) as f64 / volume.total as f64
+}
+
+/// "UMIS RPETJ512MGE2QDQ · NVMe SSD · NTFS", without what is unknown.
+fn drive_details(volume: &Volume) -> String {
+    let mut details = Vec::new();
+    if let Some(disk) = &volume.disk {
+        details.push(disk.model.clone());
+        let kind: Vec<&str> = disk.bus.into_iter().chain(disk.media).collect();
+        details.push(kind.join(" "));
+    }
+    details.push(volume.file_system.clone());
+    details.retain(|detail| !detail.is_empty());
+    details.join(" · ")
+}
+
+/// The worst health of all disks, and the model of that disk.
+fn worst_health(volumes: &[Volume]) -> Option<(Health, &str)> {
+    let disks = volumes.iter().filter_map(|volume| volume.disk.as_ref());
+    disks
+        .filter_map(|disk| Some((disk.health?, disk.model.as_str())))
+        .max_by_key(|(health, _)| *health)
 }
 
 /// "DDR4-3200". Modules of different speed all run at that of the slowest.
@@ -330,20 +451,10 @@ fn module_size(capacity: u64) -> String {
     bytes(capacity).replace(".0 ", " ")
 }
 
-/// Two minutes of invented samples: a wave around `center`.
-fn example_history(center: f64, swing: f64) -> History {
-    (0..HISTORY_LENGTH)
-        .map(|second| {
-            let time = second as f64;
-            let wave = (time / 11.0).sin() * 0.6 + (time / 2.9 + center).sin() * 0.4;
-            (center + swing * wave).max(0.0)
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::metrics::PhysicalDisk;
 
     const GB: u64 = 1024 * 1024 * 1024;
 
@@ -407,5 +518,61 @@ mod tests {
             slots: 1,
         };
         assert_eq!(memory_kind(&without_speed).as_deref(), Some("DDR4"));
+    }
+
+    fn volume(mount: &str, health: Option<Health>) -> Volume {
+        Volume {
+            mount: mount.to_string(),
+            label: "System".to_string(),
+            file_system: "NTFS".to_string(),
+            total: 100 * GB,
+            available: 25 * GB,
+            read_per_s: 0.0,
+            write_per_s: 0.0,
+            disk: Some(PhysicalDisk {
+                model: format!("Disk of {mount}"),
+                media: Some("SSD"),
+                bus: Some("NVMe"),
+                health,
+            }),
+        }
+    }
+
+    #[test]
+    fn drive_details_leave_out_what_is_unknown() {
+        let mut volume = volume("C:", None);
+        assert_eq!(drive_details(&volume), "Disk of C: · NVMe SSD · NTFS");
+
+        let disk = volume.disk.as_mut().unwrap();
+        (disk.media, disk.bus) = (None, Some("USB"));
+        assert_eq!(drive_details(&volume), "Disk of C: · USB · NTFS");
+
+        volume.disk.as_mut().unwrap().bus = None;
+        assert_eq!(drive_details(&volume), "Disk of C: · NTFS");
+
+        volume.disk = None;
+        assert_eq!(drive_details(&volume), "NTFS");
+    }
+
+    #[test]
+    fn the_worst_disk_decides_about_the_badge() {
+        let mut volumes = vec![volume("C:", Some(Health::Healthy)), volume("D:", None)];
+        let worst = worst_health(&volumes);
+        assert_eq!(worst, Some((Health::Healthy, "Disk of C:")));
+
+        volumes.insert(0, volume("B:", Some(Health::Unhealthy)));
+        volumes.push(volume("E:", Some(Health::Warning)));
+        let worst = worst_health(&volumes);
+        assert_eq!(worst, Some((Health::Unhealthy, "Disk of B:")));
+
+        assert_eq!(worst_health(&[volume("C:", None)]), None);
+    }
+
+    #[test]
+    fn charts_have_a_minimum_height() {
+        let series = [History::from([3.0, 8.0]), History::from([5.0])];
+        assert_eq!(highest(&series, 1.0), 8.0);
+        assert_eq!(highest(&series, 10.0), 10.0);
+        assert_eq!(highest(&[], 10.0), 10.0);
     }
 }

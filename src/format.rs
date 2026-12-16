@@ -31,6 +31,18 @@ pub fn link_speed(bits_per_second: u64) -> String {
     format!("{} {unit}", (value * 10.0).round() / 10.0)
 }
 
+/// The link speed in both directions: "1 Gbit/s", or "351 / 117 Mbit/s" if they differ.
+pub fn link_speeds(down: u64, up: u64) -> String {
+    let (down, up) = (link_speed(down), link_speed(up));
+    if down == up {
+        return down;
+    }
+    match (down.split_once(' '), up.split_once(' ')) {
+        (Some((value, unit)), Some((_, same))) if unit == same => format!("{value} / {up}"),
+        _ => format!("{down} / {up}"),
+    }
+}
+
 /// 0.274 as "27". Without the sign: the gauge draws it as its unit.
 pub fn percent(fraction: f64) -> String {
     format!("{:.0}", fraction * 100.0)
@@ -103,6 +115,16 @@ mod tests {
         assert_eq!(link_speed(325_000_000), "325 Mbit/s");
         assert_eq!(link_speed(1_000_000_000), "1 Gbit/s");
         assert_eq!(link_speed(2_500_000_000), "2.5 Gbit/s");
+    }
+
+    #[test]
+    fn link_speeds_name_a_direction_only_if_they_differ() {
+        assert_eq!(link_speeds(1_000_000_000, 1_000_000_000), "1 Gbit/s");
+        assert_eq!(link_speeds(351_000_000, 117_000_000), "351 / 117 Mbit/s");
+        assert_eq!(
+            link_speeds(1_201_000_000, 866_700_000),
+            "1.2 Gbit/s / 866.7 Mbit/s"
+        );
     }
 
     #[test]

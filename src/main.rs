@@ -1,7 +1,7 @@
 //! MonitorWidget: a frameless desktop widget that shows what the PC is doing.
 //!
 //! `ui.rs` holds the cards, `widgets.rs` the gauges and charts they are made of,
-//! `assets/style.css` the look.
+//! `assets/style.css` the look. `window.rs` fits the window to its content.
 //! `metrics` collects the values, `state.rs` brings them to the cards, `format.rs` turns them
 //! into text.
 //!
@@ -19,6 +19,7 @@ mod metrics;
 mod state;
 mod ui;
 mod widgets;
+mod window;
 
 use dioxus::desktop::{
     Config, LogicalPosition, LogicalSize, WindowBuilder,

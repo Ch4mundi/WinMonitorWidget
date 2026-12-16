@@ -7,7 +7,7 @@ Phase 1 builds the two halves separately: a frameless window in the HeaterShaker
 ## Phases
 
 - [x] **Phase 1: Foundation** - Window, styling, and a collector for all values
-- [ ] **Phase 2: Live cards** - CPU, RAM, GPU, disk and network cards with live data
+- [x] **Phase 2: Live cards** - CPU, RAM, GPU, disk and network cards with live data
 - [ ] **Phase 3: Widget behaviour** - Always-on-top mode, tray, saved position, release build
 
 ## Phase Details
@@ -30,7 +30,7 @@ Plans:
 Plans:
 - [x] 02-01: Sampler thread, UI state, CPU card with one bar per logical CPU
 - [x] 02-02: RAM and GPU cards
-- [ ] 02-03: Disk and network cards, window height follows content (ends with a visual check)
+- [x] 02-03: Disk and network cards, window height follows content (ends with a visual check)
 
 ### Phase 3: Widget behaviour
 **Goal**: A release program that behaves like a desktop widget
@@ -47,5 +47,5 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation | 3/3 | Complete | 2026-12-15 |
-| 2. Live cards | 2/3 | In progress | - |
+| 2. Live cards | 3/3 | Complete | 2026-12-16 |
 | 3. Widget behaviour | 0/3 | Not started | - |

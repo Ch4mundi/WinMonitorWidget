@@ -54,9 +54,10 @@ pub fn Gauge(fraction: f64, value: String, unit: String) -> Element {
 }
 
 /// The last two minutes of one or two values as a line chart from 0 to `high`.
-/// A second series is drawn without an area, so it does not hide the first.
+/// A second series is drawn without an area, so it does not hide the first. `scale` is `high`
+/// as text, for charts where it changes.
 #[component]
-pub fn Sparkline(series: Vec<History>, high: f64) -> Element {
+pub fn Sparkline(series: Vec<History>, high: f64, scale: Option<String>) -> Element {
     const WIDTH: f64 = 400.0;
     const HEIGHT: f64 = 36.0;
     let lines: Vec<(String, f64)> = series
@@ -93,14 +94,24 @@ pub fn Sparkline(series: Vec<History>, high: f64) -> Element {
                     }
                 }
             }
-            span { class: "chart-label", "last 2 min" }
+            span { class: "chart-label",
+                "last 2 min"
+                if let Some(scale) = scale {
+                    " · up to {scale}"
+                }
+            }
         }
     }
 }
 
-/// A horizontal bar with its name on the left and the amounts on the right.
+/// A horizontal bar with its name on the left and the amounts on the right. `high` turns it red.
 #[component]
-pub fn Meter(fraction: f64, label: String, detail: String) -> Element {
+pub fn Meter(
+    fraction: f64,
+    label: String,
+    detail: String,
+    #[props(default)] high: bool,
+) -> Element {
     let percent = limit(fraction) * 100.0;
     rsx! {
         div { class: "progress",
@@ -109,7 +120,10 @@ pub fn Meter(fraction: f64, label: String, detail: String) -> Element {
                 span { "{detail}" }
             }
             div { class: "progress-track",
-                div { class: "progress-bar", style: "width: {percent:.1}%" }
+                div {
+                    class: if high { "progress-bar high" } else { "progress-bar" },
+                    style: "width: {percent:.1}%",
+                }
             }
         }
     }
