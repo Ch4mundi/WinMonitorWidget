@@ -2,7 +2,8 @@
 //!
 //! `ui.rs` holds the cards, `widgets.rs` the gauges and charts they are made of,
 //! `assets/style.css` the look.
-//! `metrics` collects the values, `format.rs` turns them into text.
+//! `metrics` collects the values, `state.rs` brings them to the cards, `format.rs` turns them
+//! into text.
 //!
 //! ```text
 //! cargo run              # the widget
@@ -15,6 +16,7 @@
 mod dump;
 mod format;
 mod metrics;
+mod state;
 mod ui;
 mod widgets;
 
@@ -35,6 +37,9 @@ fn main() {
 }
 
 fn open_window() {
+    // Before the window, so that values are there when its page has loaded
+    let samples = state::start_sampler();
+
     // Debug builds of Dioxus restore the last size and position unless both are set here, and
     // keep the window on top unless they get a WindowBuilder
     let window = WindowBuilder::new()
@@ -46,6 +51,7 @@ fn open_window() {
         .with_resizable(false)
         .with_skip_taskbar(true);
     dioxus::LaunchBuilder::desktop()
+        .with_context(samples)
         .with_cfg(
             Config::new()
                 .with_window(window)

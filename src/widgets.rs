@@ -4,10 +4,17 @@
 //! Fractions are 0.0 to 1.0. The colors come from the color class of the card
 //! around them (`--c` and `--c2` in style.css).
 
+use std::collections::VecDeque;
+
 use dioxus::prelude::*;
+
+use crate::format::percent;
 
 /// Samples in a sparkline: two minutes at one per second.
 pub const HISTORY_LENGTH: usize = 120;
+
+/// The values of a sparkline, the newest at the back.
+pub type History = VecDeque<f64>;
 
 /// Above this load a CPU bar turns red.
 const HIGH_LOAD: f64 = 0.85;
@@ -49,16 +56,14 @@ pub fn Gauge(fraction: f64, value: String, unit: String) -> Element {
 /// The last two minutes of one or two values as a line chart from 0 to `high`.
 /// A second series is drawn without an area, so it does not hide the first.
 #[component]
-pub fn Sparkline(series: Vec<Vec<f64>>, high: f64) -> Element {
+pub fn Sparkline(series: Vec<History>, high: f64) -> Element {
     const WIDTH: f64 = 400.0;
     const HEIGHT: f64 = 36.0;
     let lines: Vec<(String, f64)> = series
         .iter()
         .map(|values| {
-            // Only the newest samples fit
-            let values = &values[values.len().saturating_sub(HISTORY_LENGTH)..];
             // New samples appear at the right edge; the line grows to the left
-            let offset = HISTORY_LENGTH - values.len();
+            let offset = HISTORY_LENGTH.saturating_sub(values.len());
             let x = |index: usize| (offset + index) as f64 / (HISTORY_LENGTH - 1) as f64 * WIDTH;
             let points: Vec<String> = values
                 .iter()
@@ -122,7 +127,7 @@ pub fn CoreBars(values: Vec<f64>) -> Element {
     rsx! {
         div { class: "cores", style: "--rows: {rows}; --columns: {columns}",
             for (index, value) in values.into_iter().enumerate() {
-                div { class: "core",
+                div { key: "{index}", class: "core", title: "CPU {index}: {percent(value)} %",
                     div { class: "core-track",
                         div {
                             class: if value > HIGH_LOAD { "core-bar high" } else { "core-bar" },

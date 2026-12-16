@@ -10,6 +10,7 @@ dioxus = { version = "=0.7.10", features = ["desktop"] }
 sysinfo = { version = "0.40.5", default-features = false, features = ["system", "disk", "network"] }
 wmi = { version = "0.18.4", default-features = false }
 serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", default-features = false, features = ["sync"] }
 
 # The version that sysinfo and wmi use as well
 [dependencies.windows]

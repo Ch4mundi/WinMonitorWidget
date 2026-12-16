@@ -28,7 +28,7 @@ Plans:
 **Plans**: 3 plans
 
 Plans:
-- [ ] 02-01: Sampler thread, UI state, CPU card with one bar per logical CPU
+- [x] 02-01: Sampler thread, UI state, CPU card with one bar per logical CPU
 - [ ] 02-02: RAM and GPU cards
 - [ ] 02-03: Disk and network cards, window height follows content (ends with a visual check)
 
@@ -47,5 +47,5 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation | 3/3 | Complete | 2026-12-15 |
-| 2. Live cards | 0/3 | Not started | - |
+| 2. Live cards | 1/3 | In progress | - |
 | 3. Widget behaviour | 0/3 | Not started | - |

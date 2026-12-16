@@ -36,6 +36,20 @@ pub fn percent(fraction: f64) -> String {
     format!("{:.0}", fraction * 100.0)
 }
 
+/// 1296 as "1.3 GHz".
+pub fn clock(mhz: u64) -> String {
+    format!("{:.1} GHz", mhz as f64 / 1000.0)
+}
+
+/// The name of a CPU, GPU or adapter without trademark signs and the clock at its end:
+/// "Intel(R) Core(TM) i5-11400T @ 1.30GHz" becomes "Intel Core i5-11400T".
+pub fn hardware_name(name: &str) -> String {
+    let name = name.split(" @ ").next().unwrap_or(name);
+    let name = name.replace("(R)", " ").replace("(TM)", " ");
+    // Some names are padded with spaces
+    name.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// The largest unit that needs at most three digits: 1000 KB is "1.0 MB" already.
 fn unit_for(amount: f64) -> usize {
     (0..UNITS.len() - 1)
@@ -89,6 +103,28 @@ mod tests {
         assert_eq!(link_speed(325_000_000), "325 Mbit/s");
         assert_eq!(link_speed(1_000_000_000), "1 Gbit/s");
         assert_eq!(link_speed(2_500_000_000), "2.5 Gbit/s");
+    }
+
+    #[test]
+    fn clocks_are_in_gigahertz() {
+        assert_eq!(clock(1296), "1.3 GHz");
+        assert_eq!(clock(800), "0.8 GHz");
+    }
+
+    #[test]
+    fn hardware_names_lose_signs_and_clock() {
+        assert_eq!(
+            hardware_name("11th Gen Intel(R) Core(TM) i5-11400T @ 1.30GHz"),
+            "11th Gen Intel Core i5-11400T"
+        );
+        assert_eq!(
+            hardware_name("Intel(R) Xeon(R) CPU           E5520  @ 2.27GHz"),
+            "Intel Xeon CPU E5520"
+        );
+        assert_eq!(
+            hardware_name("AMD Ryzen 7 5800X 8-Core Processor"),
+            "AMD Ryzen 7 5800X 8-Core Processor"
+        );
     }
 
     #[test]

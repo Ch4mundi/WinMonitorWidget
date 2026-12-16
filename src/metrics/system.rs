@@ -46,33 +46,32 @@ impl SystemCollector {
         // Samples can be late, so the rates use the time that really passed
         let seconds = self.last_sample.elapsed().as_secs_f64();
         self.last_sample = Instant::now();
-        self.has_sampled = true;
+        let complete = std::mem::replace(&mut self.has_sampled, true);
 
         Snapshot {
+            complete,
             host: self.host.clone(),
             volumes: self.volumes(seconds),
             adapters: self.adapters(seconds),
-            cpu: self.cpu(),
+            cpu: self.cpu(complete),
             memory: self.memory(),
             memory_modules: None,
             gpus: Vec::new(),
         }
     }
 
-    fn cpu(&mut self) -> Option<Cpu> {
+    fn cpu(&mut self, has_previous: bool) -> Option<Cpu> {
         let system = self.system.as_mut()?;
         system.refresh_cpu_all();
         let first = system.cpus().first()?;
+        // Without a previous sample, sysinfo reports a full load
+        let load = |percent: f32| if has_previous { fraction(percent) } else { 0.0 };
         Some(Cpu {
             brand: first.brand().trim().to_string(),
             physical_cores: self.physical_cores,
             base_mhz: first.frequency(),
-            total: fraction(system.global_cpu_usage()),
-            logical: system
-                .cpus()
-                .iter()
-                .map(|cpu| fraction(cpu.usage()))
-                .collect(),
+            total: load(system.global_cpu_usage()),
+            logical: system.cpus().iter().map(|cpu| load(cpu.usage())).collect(),
         })
     }
 

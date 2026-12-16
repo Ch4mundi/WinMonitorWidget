@@ -62,6 +62,9 @@ fn or_log<T>(name: &str, result: Result<T, impl Display>) -> Option<T> {
 /// All values of one moment. What a source cannot deliver is `None` or missing in its list.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
+    /// False for the first sample: its loads and rates are 0 because they need a previous one,
+    /// and the hardware details are missing.
+    pub complete: bool,
     pub host: String,
     pub cpu: Option<Cpu>,
     pub memory: Option<Memory>,

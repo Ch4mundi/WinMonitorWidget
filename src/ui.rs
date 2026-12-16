@@ -1,18 +1,25 @@
 //! The window content: the header and one card per kind of hardware.
 //!
-//! The cards show fixed example values until the collector is connected.
+//! The CPU card is live; the other cards still show fixed example values.
 
 use dioxus::desktop::use_window;
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 
-use crate::widgets::{CoreBars, Gauge, HISTORY_LENGTH, Meter, Sparkline};
+use crate::format::{clock, hardware_name, percent};
+use crate::state::{Monitor, Samples};
+use crate::widgets::{CoreBars, Gauge, HISTORY_LENGTH, History, Meter, Sparkline};
 
 const CSS: &str = include_str!("../assets/style.css");
 
 /// The root component.
 #[component]
 pub fn App() -> Element {
+    // The cards fetch it with use_context
+    let monitor = use_context_provider(Monitor::new);
+    let samples = use_context::<Samples>();
+    use_future(move || monitor.follow(samples.clone()));
+
     rsx! {
         style { "{CSS}" }
         div { class: "app",
@@ -33,6 +40,12 @@ pub fn App() -> Element {
 fn Header() -> Element {
     let window = use_window();
     let drag_window = window.clone();
+    let monitor = use_context::<Monitor>();
+    let snapshot = monitor.snapshot.read();
+    // A space that takes up the line until the name is known
+    let host = snapshot
+        .as_ref()
+        .map_or("\u{a0}", |snapshot| &snapshot.host);
 
     rsx! {
         header {
@@ -51,7 +64,7 @@ fn Header() -> Element {
                 }
                 div {
                     h1 { "Monitor" }
-                    p { class: "muted", "DESKTOP-EXAMPLE" }
+                    p { class: "muted", "{host}" }
                 }
             }
             button {
@@ -71,25 +84,36 @@ fn Header() -> Element {
 
 #[component]
 fn CpuCard() -> Element {
-    let cores = vec![
-        0.34, 0.12, 0.48, 0.09, 0.91, 0.22, 0.17, 0.05, 0.41, 0.14, 0.28, 0.07,
-    ];
+    let monitor = use_context::<Monitor>();
+    let snapshot = monitor.snapshot.read();
+    let Some((snapshot, cpu)) = snapshot.as_ref().and_then(|s| Some((s, s.cpu.as_ref()?))) else {
+        return rsx! {};
+    };
+    let load = if snapshot.complete {
+        percent(cpu.total)
+    } else {
+        "–".to_string()
+    };
+    // Either of them can be unknown
+    let cores = cpu.physical_cores.map(|cores| format!("{cores} cores"));
+    let base_clock = (cpu.base_mhz > 0).then(|| format!("{} base clock", clock(cpu.base_mhz)));
+    let facts: Vec<String> = cores.into_iter().chain(base_clock).collect();
 
     rsx! {
         section { class: "card cpu",
             div { class: "card-head",
                 h2 { "CPU" }
-                span { class: "badge", "12 threads" }
+                span { class: "badge", "{cpu.logical.len()} threads" }
             }
             div { class: "card-body split",
-                Gauge { fraction: 0.27, value: "27", unit: "%" }
+                Gauge { fraction: cpu.total, value: load, unit: "%" }
                 div { class: "details",
-                    strong { "11th Gen Intel Core i5-11400T" }
-                    p { class: "muted", "6 cores · 1.3 GHz base clock" }
-                    CoreBars { values: cores }
+                    strong { {hardware_name(&cpu.brand)} }
+                    p { class: "muted", {facts.join(" · ")} }
+                    CoreBars { values: cpu.logical.clone() }
                 }
             }
-            Sparkline { series: vec![example_history(0.26, 0.22)], high: 1.0 }
+            Sparkline { series: vec![monitor.cpu.cloned()], high: 1.0 }
         }
     }
 }
@@ -194,7 +218,7 @@ fn NetworkCard() -> Element {
 }
 
 /// Two minutes of invented samples: a wave around `center`.
-fn example_history(center: f64, swing: f64) -> Vec<f64> {
+fn example_history(center: f64, swing: f64) -> History {
     (0..HISTORY_LENGTH)
         .map(|second| {
             let time = second as f64;
