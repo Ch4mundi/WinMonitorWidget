@@ -1,4 +1,4 @@
-//! What the widget remembers: `%APPDATA%\MonitorWidget\settings.json`.
+//! What the widget remembers: `%APPDATA%\WinMonitorWidget\settings.json`.
 
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
@@ -42,7 +42,7 @@ impl Settings {
 
 fn file() -> Option<PathBuf> {
     let folder = PathBuf::from(env::var_os("APPDATA")?);
-    Some(folder.join("MonitorWidget").join("settings.json"))
+    Some(folder.join("WinMonitorWidget").join("settings.json"))
 }
 
 fn read(path: &Path) -> Settings {
@@ -73,7 +73,7 @@ mod tests {
 
     impl Folder {
         fn new(test: &str) -> Self {
-            let name = format!("MonitorWidget-{}-{test}", std::process::id());
+            let name = format!("WinMonitorWidget-{}-{test}", std::process::id());
             Self(env::temp_dir().join(name))
         }
 

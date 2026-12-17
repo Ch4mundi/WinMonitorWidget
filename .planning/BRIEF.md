@@ -1,4 +1,4 @@
-# MonitorWidget
+# WinMonitorWidget
 
 **One-liner**: A frameless desktop widget in Rust that shows live CPU, RAM, GPU, disk and network data in the look of the HeaterShaker UI.
 

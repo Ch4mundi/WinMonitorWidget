@@ -10,7 +10,7 @@ use windows::core::{PCWSTR, w};
 
 /// The first widget creates this Windows event and waits for it, every later one only sets it.
 /// "Local" means per signed-in user.
-const EVENT: PCWSTR = w!("Local\\MonitorWidget-show");
+const EVENT: PCWSTR = w!("Local\\WinMonitorWidget-show");
 
 /// Notified when the program was started again.
 pub type ShowRequests = Arc<Notify>;

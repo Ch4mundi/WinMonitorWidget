@@ -1,4 +1,4 @@
-//! MonitorWidget: a frameless desktop widget that shows what the PC is doing.
+//! WinMonitorWidget: a frameless desktop widget that shows what the PC is doing.
 //!
 //! `ui.rs` holds the cards, `widgets.rs` the gauges and charts they are made of,
 //! `assets/style.css` the look. `window.rs` places the window, `settings.rs` remembers where,
@@ -39,7 +39,7 @@ fn main() {
         None => open_window(),
         Some("--dump") => dump::run(),
         Some(other) => {
-            eprintln!("Unknown option {other}\n\nUsage: MonitorWidget [--dump]");
+            eprintln!("Unknown option {other}\n\nUsage: WinMonitorWidget [--dump]");
             std::process::exit(2);
         }
     }
@@ -47,7 +47,7 @@ fn main() {
 
 fn open_window() {
     let Some(show_requests) = instance::claim() else {
-        eprintln!("MonitorWidget is already running");
+        eprintln!("WinMonitorWidget is already running");
         return;
     };
     if wry::webview_version().is_err() {
@@ -57,9 +57,9 @@ fn open_window() {
             MessageBoxW(
                 None,
                 w!(
-                    "MonitorWidget needs the Microsoft Edge WebView2 Runtime.\n\nPlease install it from Microsoft and start MonitorWidget again."
+                    "WinMonitorWidget needs the Microsoft Edge WebView2 Runtime.\n\nPlease install it from Microsoft and start WinMonitorWidget again."
                 ),
-                w!("MonitorWidget"),
+                w!("WinMonitorWidget"),
                 MB_ICONERROR,
             );
         }
@@ -72,7 +72,7 @@ fn open_window() {
     // Debug builds of Dioxus restore the last size and position unless both are set here. The
     // size is that of the first moment, and `place` moves the window before it becomes visible.
     let window = WindowBuilder::new()
-        .with_title("MonitorWidget")
+        .with_title("WinMonitorWidget")
         .with_window_icon(icon_from_memory(ICON).ok())
         .with_inner_size(LogicalSize::new(420.0, 960.0))
         .with_position(LogicalPosition::new(0.0, 0.0))

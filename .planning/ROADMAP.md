@@ -1,4 +1,4 @@
-# Roadmap: MonitorWidget
+# Roadmap: WinMonitorWidget
 
 ## Overview
 

@@ -3,8 +3,8 @@
 version = 4
 
 [[package]]
-name = "MonitorWidget"
-version = "0.1.0"
+name = "WinMonitorWidget"
+version = "0.2.0"
 dependencies = [
  "dioxus",
  "serde",

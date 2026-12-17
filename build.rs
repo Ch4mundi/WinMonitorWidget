@@ -5,7 +5,7 @@ fn main() {
     winresource::WindowsResource::new()
         .set_icon("assets/icon.ico")
         // Task Manager shows this as the name
-        .set("FileDescription", "MonitorWidget")
+        .set("FileDescription", "WinMonitorWidget")
         .set("LegalCopyright", "MIT License")
         .compile()
         .expect("cannot embed the icon and the version information");

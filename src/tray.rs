@@ -38,7 +38,7 @@ impl Tray {
         ])?;
         let icon = TrayIconBuilder::new()
             .with_icon(icon_from_memory(ICON)?)
-            .with_tooltip("MonitorWidget")
+            .with_tooltip("WinMonitorWidget")
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false)
             .build()?;
