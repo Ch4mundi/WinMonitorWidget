@@ -10,9 +10,11 @@ use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 
 use crate::format::{bytes, bytes_of, clock, hardware_name, link_speeds, percent, rate};
+use crate::instance::ShowRequests;
 use crate::metrics::{Health, MemoryModule, MemoryModules, Volume};
 use crate::settings::Settings;
 use crate::state::{Monitor, Samples};
+use crate::tray::use_tray;
 use crate::widgets::{CoreBars, Gauge, History, Meter, Sparkline};
 use crate::window::WidgetWindow;
 
@@ -39,6 +41,7 @@ pub fn App() -> Element {
     let desktop = use_window();
     let settings = use_context::<Settings>();
     let window = use_context_provider(|| WidgetWindow::new(desktop, settings));
+    use_tray(&window);
     let mut closing_window = window.clone();
     use_wry_event_handler(move |event, _| {
         // Alt+F4 does not go through the button in the header
@@ -47,9 +50,23 @@ pub fn App() -> Element {
             ..
         } = event
         {
-            closing_window.remember_position();
+            closing_window.hide();
         }
     });
+    let show_requests = use_context::<ShowRequests>();
+    let requested_window = window.clone();
+    use_future(move || {
+        let (requests, mut window) = (show_requests.clone(), requested_window.clone());
+        async move {
+            loop {
+                requests.notified().await;
+                window.show();
+            }
+        }
+    });
+    let shown_window = window.clone();
+    let mut shown_monitor = monitor;
+    use_effect(move || shown_monitor.set_live(shown_window.visible()));
     let mut content_height = use_signal(|| None);
     // Not only when the content changes: with every sample, because the window may have been
     // moved, also to another monitor, or the taskbar may have changed
@@ -84,12 +101,17 @@ pub fn App() -> Element {
     }
 }
 
-/// Replaces the title bar: the window is dragged, pinned and closed here.
+/// Replaces the title bar: the window is dragged, pinned and hidden here.
 #[component]
 fn Header() -> Element {
     let window = use_context::<WidgetWindow>();
-    let (drag_window, mut pin_window, mut close_window) = (window.clone(), window.clone(), window);
-    let on_top = pin_window.settings.read().always_on_top;
+    let on_top = window.always_on_top();
+    let hide = if window.in_tray() {
+        "Hide (still in the tray)"
+    } else {
+        "Close"
+    };
+    let (drag_window, mut pin_window, mut hide_window) = (window.clone(), window.clone(), window);
     let monitor = use_context::<Monitor>();
     let snapshot = monitor.snapshot.read();
     // A space that takes up the line until the name is known
@@ -134,9 +156,9 @@ fn Header() -> Element {
                 }
                 button {
                     class: "ghost icon",
-                    title: "Close",
-                    aria_label: "Close",
-                    onclick: move |_| close_window.close(),
+                    title: hide,
+                    aria_label: hide,
+                    onclick: move |_| hide_window.hide(),
                     svg { view_box: "0 0 24 24",
                         path { d: "M6 6l12 12M18 6L6 18" }
                     }
@@ -177,7 +199,7 @@ fn CpuCard() -> Element {
                     CoreBars { values: cpu.logical.clone() }
                 }
             }
-            Sparkline { series: vec![monitor.cpu.cloned()], high: 1.0 }
+            Sparkline { series: vec![monitor.charts.read().cpu.clone()], high: 1.0 }
         }
     }
 }
@@ -225,7 +247,7 @@ fn MemoryCard() -> Element {
                     }
                 }
             }
-            Sparkline { series: vec![monitor.ram.cloned()], high: 1.0 }
+            Sparkline { series: vec![monitor.charts.read().ram.clone()], high: 1.0 }
         }
     }
 }
@@ -274,7 +296,7 @@ fn GpuCards() -> Element {
                     }
                 }
                 if index == 0 {
-                    Sparkline { series: vec![monitor.gpu.cloned()], high: 1.0 }
+                    Sparkline { series: vec![monitor.charts.read().gpu.clone()], high: 1.0 }
                 }
             }
         }
@@ -295,7 +317,8 @@ fn DiskCard() -> Element {
             "–".to_string()
         }
     };
-    let series = vec![monitor.disk_read.cloned(), monitor.disk_write.cloned()];
+    let charts = monitor.charts.read();
+    let series = vec![charts.disk_read.clone(), charts.disk_write.clone()];
     let high = highest(&series, DISK_CHART);
 
     rsx! {
@@ -345,7 +368,8 @@ fn NetworkCard() -> Element {
         _ => return rsx! {},
     };
     let connected = adapters.iter().any(|adapter| adapter.connected);
-    let series = vec![monitor.net_down.cloned(), monitor.net_up.cloned()];
+    let charts = monitor.charts.read();
+    let series = vec![charts.net_down.clone(), charts.net_up.clone()];
     let high = highest(&series, NETWORK_CHART);
 
     rsx! {

@@ -1,7 +1,8 @@
 //! Brings the values from the collector to the cards.
 //!
 //! A thread takes a sample every second. `Monitor` holds the newest one and the histories for
-//! the charts as signals, so the cards that read them are redrawn on their own.
+//! the charts as signals, so the cards that read them are redrawn on their own. While the
+//! window is hidden, the samples are still collected, but nothing is drawn.
 
 use std::thread;
 use std::time::{Duration, Instant};
@@ -48,21 +49,57 @@ fn next_tick(tick: Instant, now: Instant) -> Instant {
     next
 }
 
+/// The last two minutes of everything that has a chart.
+#[derive(Clone, Default)]
+pub struct Charts {
+    /// Loads and the used part of the RAM as fractions.
+    pub cpu: History,
+    pub ram: History,
+    /// The first GPU.
+    pub gpu: History,
+    /// All volumes and all adapters together, in bytes per second.
+    pub disk_read: History,
+    pub disk_write: History,
+    pub net_down: History,
+    pub net_up: History,
+}
+
+impl Charts {
+    fn add(&mut self, snapshot: &Snapshot) {
+        // The loads and rates of an incomplete sample are 0, but not measured
+        if !snapshot.complete {
+            return;
+        }
+        if let Some(cpu) = &snapshot.cpu {
+            push(&mut self.cpu, cpu.total);
+        }
+        if let Some(memory) = &snapshot.memory {
+            push(&mut self.ram, memory.used as f64 / memory.total as f64);
+        }
+        if let Some(load) = snapshot.gpus.first().and_then(|gpu| gpu.load) {
+            push(&mut self.gpu, load);
+        }
+        let (volumes, adapters) = (&snapshot.volumes, &snapshot.adapters);
+        let read = volumes.iter().map(|volume| volume.read_per_s).sum();
+        let write = volumes.iter().map(|volume| volume.write_per_s).sum();
+        let down = adapters.iter().map(|adapter| adapter.down_per_s).sum();
+        let up = adapters.iter().map(|adapter| adapter.up_per_s).sum();
+        push(&mut self.disk_read, read);
+        push(&mut self.disk_write, write);
+        push(&mut self.net_down, down);
+        push(&mut self.net_up, up);
+    }
+}
+
 /// Everything the cards show. A bundle of signals: copies show the same values.
 #[derive(Clone, Copy)]
 pub struct Monitor {
     /// `None` before the first sample.
     pub snapshot: Signal<Option<Snapshot>>,
-    /// Loads and the used part of the RAM as fractions.
-    pub cpu: Signal<History>,
-    pub ram: Signal<History>,
-    /// The first GPU.
-    pub gpu: Signal<History>,
-    /// All volumes and all adapters together, in bytes per second.
-    pub disk_read: Signal<History>,
-    pub disk_write: Signal<History>,
-    pub net_down: Signal<History>,
-    pub net_up: Signal<History>,
+    pub charts: Signal<Charts>,
+    /// The same values, always up to date. Nothing is redrawn when they change.
+    collected: CopyValue<(Option<Snapshot>, Charts)>,
+    live: CopyValue<bool>,
 }
 
 impl Monitor {
@@ -70,13 +107,9 @@ impl Monitor {
     pub fn new() -> Self {
         Self {
             snapshot: Signal::new(None),
-            cpu: Signal::new(History::new()),
-            ram: Signal::new(History::new()),
-            gpu: Signal::new(History::new()),
-            disk_read: Signal::new(History::new()),
-            disk_write: Signal::new(History::new()),
-            net_down: Signal::new(History::new()),
-            net_up: Signal::new(History::new()),
+            charts: Signal::new(Charts::default()),
+            collected: CopyValue::new((None, Charts::default())),
+            live: CopyValue::new(true),
         }
     }
 
@@ -85,37 +118,31 @@ impl Monitor {
         while samples.changed().await.is_ok() {
             let newest = samples.borrow_and_update().clone();
             if let Some(snapshot) = newest {
-                self.add(snapshot);
+                let mut collected = self.collected.write();
+                collected.1.add(&snapshot);
+                collected.0 = Some(snapshot);
+            }
+            if *self.live.read() {
+                self.publish();
             }
         }
         // The sampler thread has crashed. No values are better than old ones that look current.
-        self.snapshot.set(None);
+        self.collected.write().0 = None;
+        self.publish();
     }
 
-    fn add(mut self, snapshot: Snapshot) {
-        // The loads and rates of an incomplete sample are 0, but not measured
-        if snapshot.complete {
-            if let Some(cpu) = &snapshot.cpu {
-                push(&mut self.cpu.write(), cpu.total);
-            }
-            if let Some(memory) = &snapshot.memory {
-                let used = memory.used as f64 / memory.total as f64;
-                push(&mut self.ram.write(), used);
-            }
-            if let Some(load) = snapshot.gpus.first().and_then(|gpu| gpu.load) {
-                push(&mut self.gpu.write(), load);
-            }
-            let (volumes, adapters) = (&snapshot.volumes, &snapshot.adapters);
-            let read = volumes.iter().map(|volume| volume.read_per_s).sum();
-            let write = volumes.iter().map(|volume| volume.write_per_s).sum();
-            let down = adapters.iter().map(|adapter| adapter.down_per_s).sum();
-            let up = adapters.iter().map(|adapter| adapter.up_per_s).sum();
-            push(&mut self.disk_read.write(), read);
-            push(&mut self.disk_write.write(), write);
-            push(&mut self.net_down.write(), down);
-            push(&mut self.net_up.write(), up);
+    /// Stops and restarts the drawing. After a restart, the charts have no gap.
+    pub fn set_live(&mut self, live: bool) {
+        if live && !*self.live.read() {
+            self.publish();
         }
-        self.snapshot.set(Some(snapshot));
+        self.live.set(live);
+    }
+
+    fn publish(&mut self) {
+        let (snapshot, charts) = self.collected.read().clone();
+        self.charts.set(charts);
+        self.snapshot.set(snapshot);
     }
 }
 
@@ -130,6 +157,7 @@ fn push(history: &mut History, value: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::metrics::Volume;
 
     #[test]
     fn a_full_history_drops_the_oldest_value() {
@@ -144,6 +172,40 @@ mod tests {
         assert_eq!(history.len(), HISTORY_LENGTH);
         assert_eq!(history.front(), Some(&1.0));
         assert_eq!(history.back(), Some(&500.0));
+    }
+
+    #[test]
+    fn charts_leave_out_incomplete_samples_and_add_up_drives() {
+        let volume = Volume {
+            mount: "C:".to_string(),
+            label: String::new(),
+            file_system: String::new(),
+            total: 1,
+            available: 0,
+            read_per_s: 5.0,
+            write_per_s: 1.0,
+            disk: None,
+        };
+        let mut snapshot = Snapshot {
+            complete: false,
+            host: String::new(),
+            cpu: None,
+            memory: None,
+            memory_modules: None,
+            gpus: Vec::new(),
+            volumes: vec![volume.clone(), volume],
+            adapters: Vec::new(),
+        };
+        let mut charts = Charts::default();
+        charts.add(&snapshot);
+        assert!(charts.disk_read.is_empty());
+
+        snapshot.complete = true;
+        charts.add(&snapshot);
+        assert_eq!(charts.disk_read, [10.0]);
+        assert_eq!(charts.disk_write, [2.0]);
+        assert_eq!(charts.net_down, [0.0]);
+        assert!(charts.cpu.is_empty());
     }
 
     /// The next tick after `tick = 0`, in milliseconds, for a sample that ended at `now`.

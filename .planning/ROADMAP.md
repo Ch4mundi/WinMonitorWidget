@@ -39,7 +39,7 @@ Plans:
 
 Plans:
 - [x] 03-01: Settings file, saved position, always-on-top mode in the header
-- [ ] 03-02: Tray icon and menu, hide and quit (ends with a behaviour check)
+- [x] 03-02: Tray icon and menu, hide and quit (ends with a behaviour check)
 - [ ] 03-03: Release build, resource measurement, README (ends with a final check)
 
 ## Progress
@@ -48,4 +48,4 @@ Plans:
 |-------|----------------|--------|-----------|
 | 1. Foundation | 3/3 | Complete | 2026-12-15 |
 | 2. Live cards | 3/3 | Complete | 2026-12-16 |
-| 3. Widget behaviour | 1/3 | In progress | - |
+| 3. Widget behaviour | 2/3 | In progress | - |

@@ -2,13 +2,13 @@
 
 use std::ops::Range;
 
-use dioxus::desktop::DesktopContext;
 use dioxus::desktop::tao::{
     dpi::{PhysicalPosition, PhysicalSize},
     monitor::MonitorHandle,
-    platform::windows::MonitorHandleExtWindows,
+    platform::windows::{MonitorHandleExtWindows, WindowExtWindows},
     window::Window,
 };
+use dioxus::desktop::{DesktopContext, WindowCloseBehaviour};
 use dioxus::prelude::*;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
@@ -24,21 +24,46 @@ const REACHABLE_WIDTH: i32 = 100;
 const REACHABLE_HEIGHT: i32 = 24;
 const HEADER_HEIGHT: i32 = 54;
 
-/// The window together with the settings that belong to it. Everything that changes both goes
-/// through here, so the window, the buttons and the file always agree.
+/// The window together with its state and settings. Everything that changes them goes through
+/// here, so the window, the header, the tray menu and the file always agree.
 #[derive(Clone)]
 pub struct WidgetWindow {
     window: DesktopContext,
-    pub settings: Signal<Settings>,
+    settings: Signal<Settings>,
+    visible: Signal<bool>,
+    in_tray: Signal<bool>,
 }
 
 impl WidgetWindow {
-    /// Must be called inside a component, which then owns the signal.
+    /// Must be called inside a component, which then owns the signals.
     pub fn new(window: DesktopContext, settings: Settings) -> Self {
         Self {
             window,
             settings: Signal::new(settings),
+            visible: Signal::new(true),
+            in_tray: Signal::new(false),
         }
+    }
+
+    pub fn always_on_top(&self) -> bool {
+        self.settings.read().always_on_top
+    }
+
+    /// False while the widget is only in the tray.
+    pub fn visible(&self) -> bool {
+        (self.visible)()
+    }
+
+    /// Whether there is a tray icon that can bring a hidden window back.
+    pub fn in_tray(&self) -> bool {
+        (self.in_tray)()
+    }
+
+    /// From now on, closing the window only hides it.
+    pub fn stay_in_tray(&mut self) {
+        self.window
+            .set_close_behavior(WindowCloseBehaviour::WindowHides);
+        self.in_tray.set(true);
     }
 
     pub fn set_always_on_top(&mut self, on: bool) {
@@ -99,8 +124,34 @@ impl WidgetWindow {
         self.window.drag();
     }
 
-    pub fn close(&mut self) {
+    /// Hides the window, or ends the program if nothing could bring the window back.
+    pub fn hide(&mut self) {
+        if !*self.in_tray.peek() {
+            return self.quit();
+        }
         self.remember_position();
+        self.window.set_visible(false);
+        self.visible.set(false);
+    }
+
+    /// Shows the window in front of the others, also if it was only covered or minimized.
+    pub fn show(&mut self) {
+        if !*self.visible.peek() {
+            // Its monitor may be gone by now
+            place(&self.window, self.settings.peek().position);
+        }
+        self.window.set_visible(true);
+        self.window.set_minimized(false);
+        // Windows adds a taskbar button when it shows a window
+        let _ = self.window.set_skip_taskbar(true);
+        self.window.set_focus();
+        self.visible.set(true);
+    }
+
+    pub fn quit(&mut self) {
+        self.remember_position();
+        self.window
+            .set_close_behavior(WindowCloseBehaviour::WindowCloses);
         self.window.close();
     }
 }
