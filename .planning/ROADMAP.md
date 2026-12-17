@@ -8,7 +8,7 @@ Phase 1 builds the two halves separately: a frameless window in the HeaterShaker
 
 - [x] **Phase 1: Foundation** - Window, styling, and a collector for all values
 - [x] **Phase 2: Live cards** - CPU, RAM, GPU, disk and network cards with live data
-- [ ] **Phase 3: Widget behaviour** - Always-on-top mode, tray, saved position, release build
+- [x] **Phase 3: Widget behaviour** - Always-on-top mode, tray, saved position, release build
 
 ## Phase Details
 
@@ -40,7 +40,7 @@ Plans:
 Plans:
 - [x] 03-01: Settings file, saved position, always-on-top mode in the header
 - [x] 03-02: Tray icon and menu, hide and quit (ends with a behaviour check)
-- [ ] 03-03: Release build, resource measurement, README (ends with a final check)
+- [x] 03-03: Release build, resource measurement, README (ends with a final check)
 
 ## Progress
 
@@ -48,4 +48,4 @@ Plans:
 |-------|----------------|--------|-----------|
 | 1. Foundation | 3/3 | Complete | 2026-12-15 |
 | 2. Live cards | 3/3 | Complete | 2026-12-16 |
-| 3. Widget behaviour | 2/3 | In progress | - |
+| 3. Widget behaviour | 3/3 | Complete | 2026-12-17 |

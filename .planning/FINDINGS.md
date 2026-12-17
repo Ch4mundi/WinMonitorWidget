@@ -55,3 +55,8 @@ dioxus `=0.7.10` (`desktop`), sysinfo 0.40.5 (`system`, `disk`, `network`, no de
 - `WS_CAPTION` and `WS_EX_APPWINDOW` are always set by tao, so they say nothing about the look. tao removes the taskbar button with `ITaskbarList::DeleteTab`. `WidgetWindow::show()` removes it again after hiding and showing.
 - The widget probably appears in Alt+Tab because of `WS_EX_APPWINDOW` (not checked).
 - A running widget locks its exe: close it before `cargo build`.
+
+## Release build
+
+- Without `+crt-static` (`.cargo/config.toml`) the exe needs `VCRUNTIME140.dll`, which a fresh Windows does not have.
+- Without the WebView2 Runtime Dioxus panics, and a release build shows nothing. `main.rs` checks for it first.

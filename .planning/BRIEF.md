@@ -10,14 +10,14 @@ Seeing what the PC is doing means opening Task Manager and switching between its
 
 How we know it worked:
 
-- [ ] CPU: total load and one bar per logical CPU (12 on this PC), updated every second
-- [ ] RAM: total, used and available, plus type, speed and modules (here: 2 x 16 GB DDR4-3200)
-- [ ] GPU: name, load, and memory in use including shared memory (here: Intel UHD Graphics 730)
-- [ ] Disk: every local volume with model, capacity and used space, plus read and write rates
-- [ ] Network: every physical Ethernet and WLAN adapter with IP, MAC, link speed and rates; an unplugged port is shown as "Disconnected"
-- [ ] Always-on-top mode, switchable in the header and in the tray menu, remembered after a restart
-- [ ] Looks like the HeaterShaker UI: dark cards, glowing gauges, sparklines
-- [ ] The widget and its WebView2 processes use less than 2 % of total CPU on average
+- [x] CPU: total load and one bar per logical CPU (12 on this PC), updated every second
+- [x] RAM: total, used and available, plus type, speed and modules (here: 2 x 16 GB DDR4-3200)
+- [x] GPU: name, load, and memory in use including shared memory (here: Intel UHD Graphics 730)
+- [x] Disk: every local volume with model, capacity and used space, plus read and write rates
+- [x] Network: every physical Ethernet and WLAN adapter with IP, MAC, link speed and rates; an unplugged port is shown as "Disconnected"
+- [x] Always-on-top mode, switchable in the header and in the tray menu, remembered after a restart
+- [x] Looks like the HeaterShaker UI: dark cards, glowing gauges, sparklines
+- [x] The widget and its WebView2 processes use less than 2 % of total CPU on average
 
 ## Constraints
 

@@ -27,8 +27,10 @@ mod window;
 
 use dioxus::desktop::{
     Config, LogicalPosition, LogicalSize, WindowBuilder, icon_from_memory,
-    tao::platform::windows::WindowBuilderExtWindows,
+    tao::platform::windows::WindowBuilderExtWindows, wry,
 };
+use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
+use windows::core::w;
 
 const ICON: &[u8] = include_bytes!("../assets/icon.png");
 
@@ -48,6 +50,21 @@ fn open_window() {
         eprintln!("MonitorWidget is already running");
         return;
     };
+    if wry::webview_version().is_err() {
+        // Without this check the program would just end, and a release build has no console.
+        // SAFETY: both texts are null-terminated literals.
+        unsafe {
+            MessageBoxW(
+                None,
+                w!(
+                    "MonitorWidget needs the Microsoft Edge WebView2 Runtime.\n\nPlease install it from Microsoft and start MonitorWidget again."
+                ),
+                w!("MonitorWidget"),
+                MB_ICONERROR,
+            );
+        }
+        std::process::exit(1);
+    }
     // Before the window, so that values are there when its page has loaded
     let samples = state::start_sampler();
     let settings = settings::Settings::load();
