@@ -4,15 +4,17 @@
 
 use std::collections::BTreeMap;
 
-use dioxus::desktop::use_window;
+use dioxus::desktop::tao::event::Event;
+use dioxus::desktop::{WindowEvent, use_window, use_wry_event_handler};
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 
 use crate::format::{bytes, bytes_of, clock, hardware_name, link_speeds, percent, rate};
 use crate::metrics::{Health, MemoryModule, MemoryModules, Volume};
+use crate::settings::Settings;
 use crate::state::{Monitor, Samples};
 use crate::widgets::{CoreBars, Gauge, History, Meter, Sparkline};
-use crate::window::fit_height;
+use crate::window::WidgetWindow;
 
 const CSS: &str = include_str!("../assets/style.css");
 
@@ -34,15 +36,29 @@ pub fn App() -> Element {
     let samples = use_context::<Samples>();
     use_future(move || monitor.follow(samples.clone()));
 
-    let window = use_window();
+    let desktop = use_window();
+    let settings = use_context::<Settings>();
+    let window = use_context_provider(|| WidgetWindow::new(desktop, settings));
+    let mut closing_window = window.clone();
+    use_wry_event_handler(move |event, _| {
+        // Alt+F4 does not go through the button in the header
+        if let Event::WindowEvent {
+            event: WindowEvent::CloseRequested,
+            ..
+        } = event
+        {
+            closing_window.remember_position();
+        }
+    });
     let mut content_height = use_signal(|| None);
-    // Not only when the content changes: with every sample, because the window may be on
-    // another monitor now, or the taskbar may have changed
+    // Not only when the content changes: with every sample, because the window may have been
+    // moved, also to another monitor, or the taskbar may have changed
     use_effect(move || {
         monitor.snapshot.read();
         if let Some(height) = content_height() {
-            fit_height(&window, height);
+            window.fit_height(height);
         }
+        window.clone().remember_position();
     });
 
     rsx! {
@@ -68,11 +84,12 @@ pub fn App() -> Element {
     }
 }
 
-/// Replaces the title bar: the window is dragged and closed here.
+/// Replaces the title bar: the window is dragged, pinned and closed here.
 #[component]
 fn Header() -> Element {
-    let window = use_window();
-    let drag_window = window.clone();
+    let window = use_context::<WidgetWindow>();
+    let (drag_window, mut pin_window, mut close_window) = (window.clone(), window.clone(), window);
+    let on_top = pin_window.settings.read().always_on_top;
     let monitor = use_context::<Monitor>();
     let snapshot = monitor.snapshot.read();
     // A space that takes up the line until the name is known
@@ -100,15 +117,29 @@ fn Header() -> Element {
                     p { class: "muted", "{host}" }
                 }
             }
-            button {
-                class: "ghost icon",
-                title: "Close",
-                aria_label: "Close",
-                // Otherwise the drag of the header swallows the click
+            div {
+                class: "actions",
+                // Otherwise the drag of the header swallows the clicks
                 onmousedown: move |event| event.stop_propagation(),
-                onclick: move |_| window.close(),
-                svg { view_box: "0 0 24 24",
-                    path { d: "M6 6l12 12M18 6L6 18" }
+                button {
+                    class: if on_top { "ghost icon on" } else { "ghost icon" },
+                    title: if on_top { "Always on top: on" } else { "Always on top: off" },
+                    aria_label: "Always on top",
+                    aria_pressed: on_top,
+                    onclick: move |_| pin_window.set_always_on_top(!on_top),
+                    svg { view_box: "0 0 24 24",
+                        path { class: "pin-head", d: "M8 3h8l-1.5 7 3.5 3v2H6v-2l3.5-3z" }
+                        path { d: "M12 15v6" }
+                    }
+                }
+                button {
+                    class: "ghost icon",
+                    title: "Close",
+                    aria_label: "Close",
+                    onclick: move |_| close_window.close(),
+                    svg { view_box: "0 0 24 24",
+                        path { d: "M6 6l12 12M18 6L6 18" }
+                    }
                 }
             }
         }

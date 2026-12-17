@@ -8,6 +8,7 @@ version = "0.1.0"
 dependencies = [
  "dioxus",
  "serde",
+ "serde_json",
  "sysinfo",
  "tokio",
  "windows 0.62.2",

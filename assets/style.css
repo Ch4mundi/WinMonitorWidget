@@ -78,7 +78,11 @@ button.ghost { background: transparent; color: var(--muted); }
 button.ghost:hover { background: var(--surface-2); color: var(--text); }
 button.icon { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; }
 button.icon svg { width: 16px; height: 16px; }
-button.icon path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+button.icon path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* A mode that is switched on */
+button.on, button.on:hover { color: var(--accent); border-color: rgba(91, 157, 255, 0.45); background: rgba(91, 157, 255, 0.12); }
+button.on .pin-head { fill: currentColor; }
+.actions { display: flex; gap: 6px; }
 
 /* ------------------------------------------------------------------ cards */
 
